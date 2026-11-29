@@ -13,7 +13,8 @@ public sealed class ImageViewer : UserControl
     private readonly Label _empty;
 
     private BitmapSourceHolder? _source;   // frozen original BitmapSource
-    private System.Drawing.Bitmap? _current; // rotated+zoom-rendered GDI bitmap
+    private System.Drawing.Bitmap? _raster; // full-resolution GDI raster of the current rotation
+    private int _rasterRotation = -1;      // rotation _raster was rendered for; -1 = none
     private double _zoom = 1.0;
     private bool _fitToWindow = true;
     private int _rotation; // 0/90/180/270
@@ -108,17 +109,31 @@ public sealed class ImageViewer : UserControl
         if (_source == null)
             return;
 
-        BitmapSourceHolder rotated = _rotation switch
+        // Rotation is the only input that changes the raster's pixels: zoom and pan
+        // are applied by the PictureBox when it scales the bitmap to _pic.Size.
+        // Re-rasterizing on every call therefore copied W*H pixels per zoom step for
+        // what is a pure resize, so keep the raster until the rotation changes.
+        var raster = _raster;
+        if (raster == null || _rasterRotation != _rotation)
         {
-            90 => _source.Rotate90Cached,
-            180 => _source.Rotate180Cached,
-            270 => _source.Rotate270Cached,
-            _ => _source,
-        };
+            BitmapSourceHolder rotated = _rotation switch
+            {
+                90 => _source.Rotate90Cached,
+                180 => _source.Rotate180Cached,
+                270 => _source.Rotate270Cached,
+                _ => _source,
+            };
 
-        var bmp = WicBitmap.ToGdi(rotated.Value);
-        int w = bmp.Width;
-        int h = bmp.Height;
+            var previous = _raster;
+            raster = WicBitmap.ToGdi(rotated.Value);
+            _raster = raster;
+            _rasterRotation = _rotation;
+            _pic.Image = raster;
+            previous?.Dispose();
+        }
+
+        int w = raster.Width;
+        int h = raster.Height;
 
         if (_fitToWindow)
         {
@@ -131,9 +146,6 @@ public sealed class ImageViewer : UserControl
         int dw = (int)Math.Max(1, Math.Round(w * _zoom));
         int dh = (int)Math.Max(1, Math.Round(h * _zoom));
 
-        _pic.Image?.Dispose();
-        _current = bmp;
-        _pic.Image = bmp;
         _pic.Size = new Size(dw, dh);
         _scroll.AutoScrollPosition = Point.Empty;
 
@@ -150,13 +162,10 @@ public sealed class ImageViewer : UserControl
     {
         _source?.Dispose();
         _source = null;
-        _current?.Dispose();
-        _current = null;
-        if (_pic.Image != null)
-        {
-            _pic.Image.Dispose();
-            _pic.Image = null;
-        }
+        _pic.Image = null;
+        _raster?.Dispose();
+        _raster = null;
+        _rasterRotation = -1;
         _pic.Size = Size.Empty;
         _zoom = 1.0;
         _rotation = 0;
