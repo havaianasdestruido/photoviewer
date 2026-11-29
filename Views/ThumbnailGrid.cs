@@ -8,7 +8,7 @@ namespace Photon.Views;
 // background so large folders stay responsive.
 public sealed class ThumbnailGrid : UserControl
 {
-    private static readonly string[] ImageExtensions =
+    private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".jpg", ".jpeg", ".jpe", ".png", ".bmp", ".gif",
         ".tif", ".tiff", ".wdp", ".jxr", ".ico",
@@ -66,7 +66,7 @@ public sealed class ThumbnailGrid : UserControl
             if (cts.IsCancellationRequested)
                 return;
             _items.Add(new ImageInfo(files[i], i));
-            _cells.Add(CreateCellPlaceholder());
+            _cells.Add(CreateCellPlaceholder(i));
             await LoadThumbAsync(i, files[i], cts.Token);
         }
 
@@ -127,13 +127,14 @@ public sealed class ThumbnailGrid : UserControl
         _flow.ResumeLayout();
     }
 
-    private Panel CreateCellPlaceholder()
+    private Panel CreateCellPlaceholder(int index)
     {
         var cell = new Panel
         {
             Size = new Size(128, 132),
             Margin = new Padding(4),
             BackColor = Color.FromArgb(48, 48, 56),
+            Tag = index,
         };
         var box = new PictureBox
         {
@@ -141,6 +142,7 @@ public sealed class ThumbnailGrid : UserControl
             Location = new Point(4, 4),
             SizeMode = PictureBoxSizeMode.Zoom,
             BackColor = Color.FromArgb(40, 40, 48),
+            Tag = index,
         };
         var label = new Label
         {
@@ -151,10 +153,10 @@ public sealed class ThumbnailGrid : UserControl
             AutoEllipsis = true,
             ForeColor = Color.FromArgb(200, 200, 200),
             Font = new Font("Segoe UI", 7.5f),
+            Tag = index,
         };
         cell.Controls.Add(box);
         cell.Controls.Add(label);
-        cell.Tag = label;
         cell.Click += OnCellClick;
         box.Click += OnCellClick;
         _flow.Controls.Add(cell);
@@ -206,10 +208,16 @@ public sealed class ThumbnailGrid : UserControl
 
     private void OnCellClick(object? sender, EventArgs e)
     {
-        int index = _cells.FindIndex(c => ReferenceEquals(c, sender));
-        if (index < 0 && sender is Control ctl)
-            index = _cells.FindIndex(c => c == ctl.Parent);
-        if (index >= 0)
-            SelectIndex(index);
+        if (sender is Control ctl)
+        {
+            int index = -1;
+            if (ctl.Tag is int i)
+                index = i;
+            else if (ctl.Parent?.Tag is int pi)
+                index = pi;
+
+            if (index >= 0)
+                SelectIndex(index);
+        }
     }
 }
