@@ -14,6 +14,9 @@ public sealed class ThumbnailGrid : UserControl
         ".tif", ".tiff", ".wdp", ".jxr", ".ico",
     };
 
+    private static readonly Color CellBackColor = Color.FromArgb(48, 48, 56);
+    private static readonly Color SelectedCellBackColor = Color.FromArgb(46, 106, 196);
+
     private readonly FlowLayoutPanel _flow;
     private readonly List<ImageInfo> _items = new();
     private readonly List<Panel> _cells = new();
@@ -91,9 +94,18 @@ public sealed class ThumbnailGrid : UserControl
     {
         if (index < 0 || index >= _cells.Count)
             return;
+
+        // Only the outgoing and incoming cells change appearance, so repaint just
+        // those two: recoloring every cell made each selection O(n) and a full pass
+        // through the folder O(n^2) in control invalidations.
+        int previous = _selectedIndex;
+        if (previous != index)
+        {
+            if (previous >= 0 && previous < _cells.Count)
+                _cells[previous].BackColor = CellBackColor;
+            _cells[index].BackColor = SelectedCellBackColor;
+        }
         _selectedIndex = index;
-        for (int i = 0; i < _cells.Count; i++)
-            _cells[i].BackColor = i == index ? Color.FromArgb(46, 106, 196) : Color.FromArgb(48, 48, 56);
         _cells[index].ScrollControlIntoView(_cells[index]);
         var item = _items[index];
         ImageSelected?.Invoke(this, item);
@@ -133,7 +145,7 @@ public sealed class ThumbnailGrid : UserControl
         {
             Size = new Size(128, 132),
             Margin = new Padding(4),
-            BackColor = Color.FromArgb(48, 48, 56),
+            BackColor = CellBackColor,
         };
         var box = new PictureBox
         {
